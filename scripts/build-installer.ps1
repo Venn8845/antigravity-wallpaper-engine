@@ -64,7 +64,7 @@ New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 try {
   Write-Host '[1/3] 正在整理内置插件载荷（仅含生产文件与 WebWallGL，不含测试/旧脚本/个人数据）...' -ForegroundColor Cyan
 
-  $rootFiles = @('package.json', 'plugin.json', 'cli.js', 'LICENSE', 'README.md')
+  $rootFiles = @('package.json', 'plugin.json', 'cli.js', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md')
   foreach ($f in $rootFiles) {
     $src = Join-Path $RepoRoot $f
     if (Test-Path -LiteralPath $src -PathType Leaf) {

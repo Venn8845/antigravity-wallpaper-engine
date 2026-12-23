@@ -47,10 +47,10 @@ npm test
 - **实时调参**：Scene 帧率、渲染倍率、适配方式与 Tab3 用户属性通过消息实时更新，保留当前渲染 `iframe`；选择壁纸只更新卡片选中状态，搜索输入约 180ms 防抖。设置诊断页可隐藏悬浮入口或重置位置，隐藏后仍可用 `Ctrl+Shift+Alt+P` 打开面板。
 - **本地安全边界**：仅接受回环 Host；写接口与敏感读接口强制校验 `X-Sidecar-Token`；统一经真实路径 containment 检查并拒绝符号链接、Windows Junction 与 UNC 路径。
 - **本地缩略图与精简配置**：图片和视频缩略图仅使用数据目录 `ffmpeg/ffmpeg.exe` 或 `PATH` 中已存在的本地 `ffmpeg`，插件不会联网下载；缺少时回退原图或占位卡。保留 `/video-preview`、Scene 内嵌媒体探测与虚拟 faststart。配置保持 `settingsVersion: 8`，首次精简写入前会将原始 `config.json` 备份为 `config.json.pre-slim.bak`（已有备份不覆盖，备份失败则中止写入）。
-- **热同步与维护**：普通前端与服务端更新通过 `scripts/install.ps1` 热同步即可，无需重新修改 `app.asar`；只有首次注入或宿主升级覆盖后才需重新运行安装器/宿主管理命令。安装脚本仅对 `assets`、`engine`、`host`、`sidecars`、`skills` 五个明确子目录镜像并保留 `node_modules` / `runtime`，仅拷贝运行期所需的最小 `webwallgl` 子集并从源 `webwallgl.mjs` 预提取 `web-shim.js`。
+- **热同步与维护**：普通前端与服务端更新通过 `scripts/install.ps1` 热同步即可，无需重新修改 `app.asar`；只有首次注入或宿主升级覆盖后才需重新运行安装器或宿主管理命令。安装器与同步脚本仅分发运行所需的最小 `webwallgl` 子集并自动提取 `web-shim.js`。
 
 ---
 
 ## 致谢与开源许可
 
-核心扫描、WebWallGL 适配与液态玻璃设计移植自开源项目 [dsh-wallpaper-engine](https://github.com/elysia395/dsh-wallpaper-engine)（v1.5.2，MIT License），渲染引擎依赖 [webwallgl](https://www.npmjs.com/package/webwallgl)（MIT License）。代码以 [MIT License](./LICENSE) 开源。
+核心扫描、WebWallGL 适配与液态玻璃设计移植自开源项目 [dsh-wallpaper-engine](https://github.com/elysia395/dsh-wallpaper-engine)（v1.5.2，MIT License），渲染引擎依赖 [webwallgl](https://www.npmjs.com/package/webwallgl)（MIT License），详见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。代码以 [MIT License](./LICENSE) 开源。

@@ -217,7 +217,7 @@ if ($Junction) {
   Write-Host "[antigravity-wallpaper-engine] Installed (junction) -> $TargetDir"
 } else {
   New-Item -ItemType Directory -Force -Path $TargetDir | Out-Null
-  $include = @('package.json', 'plugin.json', 'cli.js', 'LICENSE', 'README.md', 'assets', 'engine', 'host', 'sidecars', 'skills')
+  $include = @('package.json', 'plugin.json', 'cli.js', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'assets', 'engine', 'host', 'sidecars', 'skills')
   foreach ($entry in $include) {
     $srcPath = Join-Path $RepoRoot $entry
     $dstPath = Join-Path $TargetDir $entry
