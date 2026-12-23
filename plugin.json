@@ -1,0 +1,12 @@
+{
+  "name": "antigravity-wallpaper-engine",
+  "displayName": "壁纸引擎 (Wallpaper Engine)",
+  "version": "0.2.0",
+  "description": "Antigravity 2.0 桌面端壁纸引擎插件：支持全界面底层动态壁纸（Scene/Web/Video/图片幻灯片）、全界面 iOS 液态玻璃（WCAG 可读性护底）及本机 Wallpaper Engine 实时同步/自动跟随，不含桌宠与吉祥物，与 antigravity-context-viewer 完全共存。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开壁纸引擎面板浏览我的 Wallpaper Engine 壁纸库",
+    "把 Wallpaper Engine 当前显示器壁纸同步到 Antigravity 并调液态玻璃",
+    "查看壁纸引擎主界面注入状态与共存检测结果"
+  ]
+}

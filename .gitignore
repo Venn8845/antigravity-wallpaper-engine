@@ -1,0 +1,10 @@
+node_modules/
+dist-release/
+runtime/
+.cache/
+*.tmp
+*.log
+*.bak*
+.DS_Store
+Thumbs.db
+*.tmp*

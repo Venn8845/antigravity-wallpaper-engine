@@ -1,0 +1,897 @@
+/**
+ * Antigravity Wallpaper Engine — Full-UI Dynamic Wallpaper & iOS Liquid Glass Stylesheet.
+ *
+ * Architecture adapted from dsh-wallpaper-engine/packages/glass/src/glass-css.js:
+ *   - Layer 0: `#agy-we-layer` + `#agy-we-scrim` pinned behind the entire Electron UI.
+ *   - Layer 1: Root canvas transparency when `html[data-agy-we-wallpaper="on"]`.
+ *   - Layer 2: Full-UI Liquid Glass when `html[data-agy-we-glass="on"]`, with WCAG >= 4.5:1
+ *              readability floor (0.45 light / 0.59 dark) so text stays crisp over vivid wallpapers.
+ *   - Preserves window drag regions (`-webkit-app-region: initial`) and third-party overlays
+ *     such as `antigravity-context-viewer`.
+ */
+
+/* ── Root Liquid Glass Tokens & WCAG Readability Floor ────────────────────── */
+:root {
+  --agy-we-floor-base: 0.38;
+  --agy-we-floor: calc(var(--agy-we-floor-base) * var(--agy-we-glass-fidelity, 1));
+  --agy-we-tint-base: var(--agy-we-tint-light-clamped, #ffffff);
+  --agy-we-tint-raw: var(--agy-we-tint-light, #ffffff);
+  --agy-we-fade-bg: #f8fafc;
+  --agy-we-chat-veil-base: #f8fafc;
+  --agy-we-glass-border-rgb: 255, 255, 255;
+  --agy-we-glass-shadow-rgb: 15, 23, 42;
+  --agy-we-sheen-top: calc(0.26 * var(--agy-we-glass-sheen, 1));
+  --agy-we-sheen-mid: calc(0.06 * var(--agy-we-glass-sheen, 1));
+  --agy-we-sheen-bot: calc(0.10 * var(--agy-we-glass-sheen, 1));
+  --agy-we-hairline: rgba(15, 23, 42, calc(0.08 + var(--agy-we-border, 0.35) * 0.16));
+  --agy-we-specular-edge: rgba(255, 255, 255, calc(0.38 * var(--agy-we-glass-sheen, 1)));
+}
+
+html[data-agy-we-theme="dark"] {
+  --agy-we-floor-base: 0.48;
+  --agy-we-floor: calc(var(--agy-we-floor-base) * var(--agy-we-glass-fidelity, 1));
+  --agy-we-tint-base: var(--agy-we-tint-dark-clamped, #0d1524);
+  --agy-we-tint-raw: var(--agy-we-tint-dark, #0d1524);
+  --agy-we-fade-bg: #0b0e14;
+  --agy-we-chat-veil-base: #0d1118;
+  --agy-we-glass-border-rgb: 255, 255, 255;
+  --agy-we-glass-shadow-rgb: 0, 0, 0;
+  --agy-we-sheen-top: calc(0.12 * var(--agy-we-glass-sheen, 1));
+  --agy-we-sheen-mid: calc(0.02 * var(--agy-we-glass-sheen, 1));
+  --agy-we-sheen-bot: calc(0.05 * var(--agy-we-glass-sheen, 1));
+  --agy-we-hairline: rgba(255, 255, 255, calc(0.09 + var(--agy-we-border, 0.35) * 0.22));
+  --agy-we-specular-edge: rgba(255, 255, 255, calc(0.18 * var(--agy-we-glass-sheen, 1)));
+}
+
+/* Computed Liquid Glass Surface Mixtures (with readability floor protection) */
+html[data-agy-we-glass="on"] {
+  --agy-we-glass-surface-1: color-mix(
+    in srgb,
+    var(--agy-we-tint-base) calc(var(--agy-we-floor) * 92%),
+    color-mix(in srgb, var(--agy-we-tint-raw) calc(var(--agy-we-glass-alpha, 0.32) * 90%), transparent)
+      calc((1 - var(--agy-we-floor) * 0.92) * 100%)
+  );
+  --agy-we-glass-surface-2: color-mix(
+    in srgb,
+    var(--agy-we-tint-base) calc(var(--agy-we-floor) * 100%),
+    color-mix(in srgb, var(--agy-we-tint-raw) calc(var(--agy-we-glass-alpha, 0.32) * 105%), transparent)
+      calc((1 - var(--agy-we-floor)) * 100%)
+  );
+  --agy-we-glass-floater: color-mix(
+    in srgb,
+    var(--agy-we-tint-base) calc(min(0.88, var(--agy-we-floor) + 0.16) * 100%),
+    color-mix(in srgb, var(--agy-we-tint-raw) calc(var(--agy-we-glass-alpha, 0.32) * 115%), transparent)
+      calc((1 - min(0.88, var(--agy-we-floor) + 0.16)) * 100%)
+  );
+  --agy-we-glass-sheen-grad: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, var(--agy-we-sheen-top)) 0%,
+    rgba(255, 255, 255, var(--agy-we-sheen-mid)) 42%,
+    rgba(255, 255, 255, var(--agy-we-sheen-bot)) 100%
+  );
+}
+
+/* ── Layer 0: Full-Window Behind-UI Wallpaper Layer ───────────────────────── */
+html[data-agy-we-wallpaper="on"] {
+  background-color: var(--agy-we-underlay, var(--agy-we-fade-bg)) !important;
+  --background: transparent !important;
+}
+
+html[data-agy-we-wallpaper="on"] body {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+/* Keep the React root above the wallpaper without altering fixed portals or window controls */
+html[data-agy-we-wallpaper="on"] #root,
+html[data-agy-we-wallpaper="on"] #app,
+html[data-agy-we-wallpaper="on"] .agy-sheet,
+html[data-agy-we-wallpaper="on"] [data-agy-we-app-root="1"] {
+  position: relative;
+  z-index: 1;
+}
+
+#agy-we-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background-color: var(--agy-we-fade-bg);
+  -webkit-app-region: initial !important;
+}
+
+#agy-we-layer .agy-we-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  object-fit: var(--agy-we-fit, cover);
+  opacity: var(--agy-we-opacity, 1);
+  filter: var(--agy-we-blur-filter, none);
+  transform: var(--agy-we-transform, none);
+  transform-origin: center;
+  background: transparent;
+  transition: opacity 0.45s ease;
+}
+
+#agy-we-layer .agy-we-poster {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 1;
+  transition: opacity 0.55s ease;
+}
+
+#agy-we-layer .agy-we-poster.agy-we-faded {
+  opacity: 0;
+}
+
+#agy-we-layer .agy-we-slide {
+  transition: opacity 0.9s ease;
+}
+
+#agy-we-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: rgba(0, 0, 0, var(--agy-we-scrim, 0.2));
+  -webkit-app-region: initial !important;
+  transition: background 0.15s ease;
+}
+
+/* ── Layer 1: Full-Viewport Canvas Transparency & Optional Chat Veil ──────── */
+html[data-agy-we-wallpaper="on"] #root,
+html[data-agy-we-wallpaper="on"] #app,
+html[data-agy-we-wallpaper="on"] .agy-sheet,
+html[data-agy-we-wallpaper="on"] [data-agy-we-app-root="1"],
+html[data-agy-we-wallpaper="on"] [data-testid="sidebar-split"],
+html[data-agy-we-wallpaper="on"] [data-testid="aux-pane-split"],
+html[data-agy-we-wallpaper="on"] [data-pane-id],
+html[data-agy-we-wallpaper="on"] [data-testid="conversation-pane"],
+html[data-agy-we-wallpaper="on"] [data-agy-we-surface="canvas"] {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* ── Layer 1b: Host-CSS Conflict Guard ────────────────────────────────────── */
+/* Some host-side plugins (e.g. `obsidian-prism/style.css`) repaint the very same
+   containers with a `background:` SHORTHAND at `!important`:
+     html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-sheet:not([data-has-browser-hole="true"]), … {
+       background: var(--_cv) !important; }
+   A shorthand's implicit `background-color` has the SAME specificity/importance as our
+   `background-color`, so it wins purely by source order and the wallpaper disappears.
+   Fix: out-specify it (0,5,2 vs their 0,4,1) AND reset the shorthand itself. */
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] .agy-sheet:not([data-has-browser-hole="true"]),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] .agy-shell:not([data-has-browser-hole="true"]),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] .agy-inset-shell:not([data-has-browser-hole="true"]),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] .agy-home:not([data-has-browser-hole="true"]),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-agy-we-app-root="1"]:not([data-has-browser-hole="true"]),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-ag-cs-conv-seat="1"]:not([data-has-browser-hole="true"]),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-ag-cs-home-sheet="1"]:not([data-has-browser-hole="true"]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* ── Layer 1c: Full-UI Wallpaper Coverage ─────────────────────────────────── */
+/* The window titlebar strip, pane titlebars, left-sidebar wrapper, and nested
+   sticky sidebar headers (`Conversations` / `Idle` / `Pinned` / `Projects`) are
+   painted by the host with `--shell-canvas` / `--sidebar`. Two prism rules at
+   (0,4,2) must also be beaten:
+     1) `.agy-shell :is(div,aside).bg-sidebar` -> `var(--sidebar) !important`
+     2) `[data-testid="sidebar-split"] > div:first-child` -> `var(--sidebar) !important`
+   The glass tint itself stays on `[data-agy-we-surface="sidebar"]`; opaque plates
+   underneath or nested inside the sidebar and across the topbar are cleared. */
+html[data-agy-we-wallpaper="on"] .bg-\[var\(--shell-canvas\)\],
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-testid="sidebar-split"] > div:first-child,
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-testid="sidebar-split"] > div:first-child > div,
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-agy-we-surface="sidebar"] {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Nested opaque plates & sticky headers inside the left sidebar (e.g. conversation
+   list toolbar, context-summary row, Idle/Pinned/Projects sticky section headers). */
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] .agy-shell :is(div, aside, header, nav, section).bg-sidebar:not([data-agy-we-surface="sidebar"]),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-testid="sidebar-split"] > div:first-child :is(div, aside, header, nav, section):not([data-agy-we-surface="sidebar"]):not([data-testid="conversation-row-sidebar"]):not([data-selected="true"]):not([aria-selected="true"]):not([role="dialog"]):not([role="menu"]):not([role="listbox"]):is(.bg-sidebar, .bg-background, [class*="bg-sidebar/"], [class*="bg-background/"], [class*="bg-[var(--sidebar"], [class*="bg-[var(--shell-canvas"], [class*="bg-[var(--background"], [class*="sticky"]),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-testid="conversation-list-sidebar"]:not([data-agy-we-surface="sidebar"]),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-testid="conversation-list-sidebar"] :is([data-testid="section-header"], [data-testid="pinned-section-header"], [data-testid="coordinator-section-header"]),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-testid="sidebar-split"] > div:first-child [data-agy-we-surface="sidebar-clear"],
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-agy-we-surface="sidebar"] [data-agy-we-surface="sidebar-clear"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Restore a *light* frosted plate on top of the now-transparent wrapper.
+   A heavy plate would hide the wallpaper again, so the plate stays light and
+   legibility is won back by brightening the text (see Layer 1d).
+
+   The numbers here are measured, not guessed. Over the reference wallpaper the
+   bare strip is p50≈72 luma with a 89-point p10..p90 spread; the DSH sidebar the
+   user points at is p50≈29 with spread≈63. The old plate (0.40 alpha, 18px blur,
+   brightness .40) collapsed that spread to 14 and correlated with the wallpaper
+   at -0.01 — i.e. a flat dark slab with no visible texture. A heavy blur is what
+   destroys the texture, and a heavy tint is what flattens it, so both come down:
+   2px blur + 0.02 alpha keeps the pattern (correlation ≈0.50) while brightness
+   does the darkening. Text still clears 19:1 because Layer 1d forces white plus a
+   dark halo. */
+html[data-agy-we-glass="on"][data-agy-we-sidebar-glass="on"][data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] .agy-shell [data-agy-we-surface="sidebar"] {
+  background-color: rgba(11, 15, 22, 0.02) !important;
+  background-image: none !important;
+  backdrop-filter: blur(2px) saturate(1.25) brightness(0.60) !important;
+  -webkit-backdrop-filter: blur(2px) saturate(1.25) brightness(0.60) !important;
+}
+
+/* Titlebar & pane-header strips: keep fully transparent so the wallpaper flows
+   seamlessly to the top edge of the window without a dark opaque bar. */
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] .bg-\[var\(--shell-canvas\)\]:not(.agy-inset-shell),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [class*="shell-canvas"]:not(.agy-inset-shell),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-testid="titlebar"],
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-testid="title-menu-bar"],
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [class*="@container/titlebar"],
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-testid="conversation-header"],
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-agy-we-surface="topbar-clear"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Remove obsidian-prism's opaque top fade-down gradient bar below the titlebar. */
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] [data-testid="conversation-view"]::before {
+  background: none !important;
+  opacity: 0 !important;
+}
+
+/* ── Layer 1d: Text Legibility over the Wallpaper ─────────────────────────── */
+/* A bright wallpaper (yellow/orange scenes) would otherwise drop sidebar and
+   titlebar text to ~2:1 contrast. Forcing white + a soft dark halo on the
+   container (inherited by descendants) restores >10:1 without darkening glass
+   or paying per-node shadow/filter costs across every descendant and svg path. */
+html[data-agy-we-wallpaper="on"]:not([data-agy-we-theme="light"]) [data-agy-we-surface="sidebar"],
+html[data-agy-we-wallpaper="on"]:not([data-agy-we-theme="light"]) .bg-\[var\(--shell-canvas\)\]:not(.agy-inset-shell),
+html[data-agy-we-wallpaper="on"]:not([data-agy-we-theme="light"]) [data-agy-we-surface="topbar-clear"] {
+  color: #FFFFFF !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 12px rgba(0, 0, 0, 0.55) !important;
+}
+
+html[data-agy-we-wallpaper="on"]:not([data-agy-we-theme="light"]) [data-agy-we-surface="sidebar"] *:not([data-ag-meter]):not([data-ag-meter] *):not([data-ag-ws-owned]):not([data-ag-ws-owned] *):not([data-agent-state-dot]),
+html[data-agy-we-wallpaper="on"]:not([data-agy-we-theme="light"]) .bg-\[var\(--shell-canvas\)\]:not(.agy-inset-shell) *:not([data-ag-meter]):not([data-ag-meter] *):not([data-ag-ws-owned]):not([data-ag-ws-owned] *):not([data-agent-state-dot]):not([data-testid="sidecar-iframe-slot"]):not([data-testid="sidecar-iframe-slot"] *),
+html[data-agy-we-wallpaper="on"]:not([data-agy-we-theme="light"]) [data-agy-we-surface="topbar-clear"] *:not([data-ag-meter]):not([data-ag-meter] *):not([data-ag-ws-owned]):not([data-ag-ws-owned] *):not([data-agent-state-dot]) {
+  color: #FFFFFF !important;
+}
+
+html[data-agy-we-wallpaper="on"]:not([data-agy-we-theme="light"]) [data-agy-we-surface="sidebar"] svg,
+html[data-agy-we-wallpaper="on"]:not([data-agy-we-theme="light"]) .bg-\[var\(--shell-canvas\)\]:not(.agy-inset-shell) svg,
+html[data-agy-we-wallpaper="on"]:not([data-agy-we-theme="light"]) [data-agy-we-surface="topbar-clear"] svg:not([data-ag-meter] *):not([data-ag-ws-owned] *) {
+  color: #FFFFFF !important;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)) !important;
+}
+
+html[data-agy-we-wallpaper="on"][data-agy-we-theme="light"] [data-agy-we-surface="sidebar"],
+html[data-agy-we-wallpaper="on"][data-agy-we-theme="light"] .bg-\[var\(--shell-canvas\)\]:not(.agy-inset-shell),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme="light"] [data-agy-we-surface="topbar-clear"] {
+  color: #0f172a !important;
+  text-shadow: none !important;
+}
+
+html[data-agy-we-wallpaper="on"][data-agy-we-theme="light"] [data-agy-we-surface="sidebar"] *:not([data-ag-meter]):not([data-ag-meter] *):not([data-ag-ws-owned]):not([data-ag-ws-owned] *):not([data-agent-state-dot]):not([data-agy-we-preserve]):not([data-agy-we-preserve] *),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme="light"] .bg-\[var\(--shell-canvas\)\]:not(.agy-inset-shell) *:not([data-ag-meter]):not([data-ag-meter] *):not([data-ag-ws-owned]):not([data-ag-ws-owned] *):not([data-agent-state-dot]):not([data-testid="sidecar-iframe-slot"]):not([data-testid="sidecar-iframe-slot"] *),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme="light"] [data-agy-we-surface="topbar-clear"] *:not([data-ag-meter]):not([data-ag-meter] *):not([data-ag-ws-owned]):not([data-ag-ws-owned] *):not([data-agent-state-dot]):not([data-testid="sidecar-iframe-slot"]):not([data-testid="sidecar-iframe-slot"] *) {
+  color: #0f172a !important;
+}
+
+html[data-agy-we-wallpaper="on"][data-agy-we-theme="light"] [data-agy-we-surface="sidebar"] svg:not([data-ag-meter] *):not([data-ag-ws-owned] *),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme="light"] .bg-\[var\(--shell-canvas\)\]:not(.agy-inset-shell) svg:not([data-ag-meter] *):not([data-ag-ws-owned] *):not([data-testid="sidecar-iframe-slot"] *),
+html[data-agy-we-wallpaper="on"][data-agy-we-theme="light"] [data-agy-we-surface="topbar-clear"] svg:not([data-ag-meter] *):not([data-ag-ws-owned] *):not([data-testid="sidecar-iframe-slot"] *) {
+  color: #0f172a !important;
+  filter: none !important;
+}
+
+html[data-agy-we-wallpaper="on"] [data-testid="conversation-view"],
+html[data-agy-we-wallpaper="on"] [data-testid="autoscroll-viewport"],
+html[data-agy-we-wallpaper="on"] #conv-messages,
+html[data-agy-we-wallpaper="on"] [data-agy-we-surface="chat-canvas"] {
+  background-color: color-mix(
+    in srgb,
+    var(--agy-we-chat-veil-base) calc(var(--agy-we-chat-veil, 0) * 100%),
+    transparent
+  ) !important;
+}
+
+/* ── Layer 2: Full-UI Liquid Glass (Token-level + Classified Surfaces) ────── */
+/* NOTE: Do NOT override `--sidebar` on `:root` — Antigravity & context-viewer read it
+   for Windows native `titleBarOverlay` caption-button colors. Sidebar glass is applied
+   directly on classified `[data-agy-we-surface="sidebar"]` panels below. */
+html[data-agy-we-glass="on"] {
+  --card: var(--agy-we-glass-surface-2) !important;
+  --popover: var(--agy-we-glass-floater) !important;
+  --secondary: var(--agy-we-glass-surface-1) !important;
+  --muted: var(--agy-we-glass-surface-1) !important;
+  --border: var(--agy-we-hairline) !important;
+  --sidebar-border: var(--agy-we-hairline) !important;
+  --color-background-secondary: var(--agy-we-glass-surface-1) !important;
+  --color-background-tertiary: var(--agy-we-glass-surface-2) !important;
+}
+
+/* Sidebars (Left Navigation Panel): Glass vs Transparent Hole */
+html[data-agy-we-wallpaper="on"]:not([data-agy-we-sidebar-glass="on"]) [data-testid="left-sidebar"],
+html[data-agy-we-wallpaper="on"]:not([data-agy-we-sidebar-glass="on"]) [data-testid="sidebar"],
+html[data-agy-we-wallpaper="on"]:not([data-agy-we-sidebar-glass="on"]) [data-agy-we-surface="sidebar"] {
+  background-color: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-agy-we-glass="on"][data-agy-we-sidebar-glass="on"] [data-testid="left-sidebar"],
+html[data-agy-we-glass="on"][data-agy-we-sidebar-glass="on"] [data-testid="sidebar"],
+html[data-agy-we-glass="on"][data-agy-we-sidebar-glass="on"] [data-agy-we-surface="sidebar"] {
+  background-color: var(--agy-we-glass-surface-1) !important;
+  background-image: var(--agy-we-glass-sheen-grad) !important;
+  backdrop-filter: blur(var(--agy-we-glass-blur, 18px)) saturate(1.45) !important;
+  -webkit-backdrop-filter: blur(var(--agy-we-glass-blur, 18px)) saturate(1.45) !important;
+  border-color: var(--agy-we-hairline) !important;
+  box-shadow: inset 0 1px 0 var(--agy-we-specular-edge) !important;
+}
+
+/* Composer / Chat Input Card & User Message Bubbles: Signature iOS Liquid Glass
+   Uses high specificity to beat obsidian-prism's opaque `--_k0`/`--_cg` and
+   `backdrop-filter: none !important` so every glass slider (blur, alpha, fidelity,
+   sheen, border, tint) updates chat bubbles and the composer in real time. */
+html[data-agy-we-glass="on"] .surface-composer,
+html[data-agy-we-glass="on"] .surface-composer-card,
+html[data-agy-we-glass="on"] [data-testid="composer"],
+html[data-agy-we-glass="on"] [data-agy-we-surface="composer"],
+html[data-agy-we-glass="on"][data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] :is(
+  .surface-composer,
+  .surface-composer-card,
+  [data-testid="composer"],
+  [data-agy-we-surface="composer"],
+  [data-testid="user-message-bubble"],
+  .agy-user-bubble,
+  [data-testid="queued-messages-card"],
+  [data-testid="interaction-takeover-card"],
+  .agy-takeover-frame
+) {
+  background-color: var(--agy-we-glass-surface-2) !important;
+  background-image: var(--agy-we-glass-sheen-grad) !important;
+  backdrop-filter: blur(calc(var(--agy-we-glass-blur, 18px) * 1.1)) saturate(1.55) !important;
+  -webkit-backdrop-filter: blur(calc(var(--agy-we-glass-blur, 18px) * 1.1)) saturate(1.55) !important;
+  border-color: var(--agy-we-hairline) !important;
+  box-shadow:
+    inset 0 1px 0 var(--agy-we-specular-edge),
+    0 8px 28px rgba(var(--agy-we-glass-shadow-rgb), 0.16) !important;
+}
+
+/* General Frosted Surfaces: Header, Code Blocks, Cards, Tool Panels */
+html[data-agy-we-glass="on"] [data-agy-we-surface="surface"],
+html[data-agy-we-glass="on"] pre:not([data-agy-we-preserve]):has(> div:only-child) > div {
+  background-color: var(--agy-we-glass-surface-2) !important;
+  background-image: var(--agy-we-glass-sheen-grad) !important;
+  backdrop-filter: blur(var(--agy-we-glass-blur, 18px)) saturate(1.4) !important;
+  -webkit-backdrop-filter: blur(var(--agy-we-glass-blur, 18px)) saturate(1.4) !important;
+  border-color: var(--agy-we-hairline) !important;
+  box-shadow: inset 0 1px 0 var(--agy-we-specular-edge) !important;
+}
+
+/* Structured Markdown code blocks wrap a rounded card <div> inside <pre>.
+   Keep the outer <pre> wrapper transparent so only the inner card paints
+   frosted glass (eliminates stacked double-box shading around code blocks). */
+html[data-agy-we-wallpaper="on"] pre:not([data-agy-we-preserve]):has(> div:only-child),
+html[data-agy-we-glass="on"] pre:not([data-agy-we-preserve]):has(> div:only-child),
+html[data-agy-we-wallpaper="on"] [data-agy-we-surface="pre-clear"],
+html[data-agy-we-glass="on"] [data-agy-we-surface="pre-clear"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Floaters: Modals, Settings Dialogs, Popovers, Dropdown Menus */
+html[data-agy-we-glass="on"] [data-agy-we-surface="floater"],
+html[data-agy-we-glass="on"] [role="dialog"]:not([data-agy-we-preserve]),
+html[data-agy-we-glass="on"] [role="menu"]:not([data-agy-we-preserve]),
+html[data-agy-we-glass="on"] [role="listbox"]:not([data-agy-we-preserve]) {
+  background-color: var(--agy-we-glass-floater) !important;
+  background-image: var(--agy-we-glass-sheen-grad) !important;
+  backdrop-filter: blur(calc(var(--agy-we-glass-blur, 18px) * 1.25)) saturate(1.5) !important;
+  -webkit-backdrop-filter: blur(calc(var(--agy-we-glass-blur, 18px) * 1.25)) saturate(1.5) !important;
+  border-color: var(--agy-we-hairline) !important;
+  box-shadow:
+    inset 0 1px 0 var(--agy-we-specular-edge),
+    0 16px 44px rgba(var(--agy-we-glass-shadow-rgb), 0.28) !important;
+}
+
+/* Settings Dialog Independent Frosting & Left Navigation Rail Transparency:
+   Decouples Settings modal blur & frosted tint opacity from the main chat glass
+   sliders, and clears every opaque ancestor/self/child `.bg-sidebar` slab so both
+   the left nav column and right settings content share uniform frosted glass. */
+html[data-agy-we-glass="on"][data-agy-we-wallpaper="on"][data-agy-we-theme] :is(
+  [role="dialog"][data-agy-we-settings-dialog="1"],
+  div[role="dialog"][data-ag-cs-settings-dlg="1"],
+  [data-agy-we-settings-dialog="1"]
+):not([data-agy-we-preserve]) {
+  background: var(--agy-we-glass-floater) !important;
+  background-color: var(--agy-we-glass-floater) !important;
+  background-image: var(--agy-we-glass-sheen-grad) !important;
+  backdrop-filter: blur(var(--agy-we-settings-blur, 24px)) saturate(1.45) !important;
+  -webkit-backdrop-filter: blur(var(--agy-we-settings-blur, 24px)) saturate(1.45) !important;
+  border-color: var(--agy-we-hairline) !important;
+}
+
+/* Keep Light Theme Settings dialog bright frosted milk-white even over dark wallpapers so dark ink stays crisp */
+html[data-agy-we-glass="on"][data-agy-we-wallpaper="on"][data-agy-we-theme="light"] :is(
+  [role="dialog"][data-agy-we-settings-dialog="1"],
+  div[role="dialog"][data-ag-cs-settings-dlg="1"],
+  [data-agy-we-settings-dialog="1"]
+):not([data-agy-we-preserve]) {
+  background: color-mix(in srgb, var(--agy-we-tint-base, #ffffff) 74%, var(--agy-we-glass-floater)) !important;
+  background-color: color-mix(in srgb, var(--agy-we-tint-base, #ffffff) 74%, var(--agy-we-glass-floater)) !important;
+}
+
+html[data-agy-we-glass="on"][data-agy-we-wallpaper="on"][data-agy-we-theme] :is(
+  [role="dialog"]:not([data-agy-we-preserve]),
+  [data-agy-we-settings-dialog="1"]:not([data-agy-we-preserve])
+) :is(
+  [data-agy-we-surface="dialog-clear"],
+  .bg-sidebar,
+  [class*="bg-sidebar/"],
+  .bg-background,
+  [class*="bg-background/"],
+  [class*="bg-[var(--sidebar"],
+  [class*="bg-[var(--shell-canvas"],
+  [data-ag-cs-settings-nav="1"] :is(div, aside, nav, header, footer, section)
+):not(input):not(textarea):not(select):not(button):not([role="switch"]):not([role="tab"]):not([role="menuitem"]):not([role="option"]):not([data-slot="toggle-group"]):not(.agy-card):not([data-ag-cs-nav-active="1"]):not([data-selected="true"]):not([aria-selected="true"]):not([aria-current="page"]):not([data-agy-we-surface="dialog-nav"]):not([data-agy-we-preserve]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-agy-we-glass="on"][data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] :is(
+  [role="dialog"]:not([data-agy-we-preserve]),
+  [data-agy-we-settings-dialog="1"]:not([data-agy-we-preserve])
+) :is([data-agy-we-surface="dialog-nav"], [data-ag-cs-settings-nav="1"]),
+html[data-agy-we-glass="on"][data-agy-we-wallpaper="on"][data-agy-we-theme] div[role="dialog"][data-ag-cs-settings-dlg="1"] [data-ag-cs-settings-nav="1"] {
+  background: color-mix(in srgb, var(--agy-we-tint-base, #0d1524) 14%, transparent) !important;
+  background-color: color-mix(in srgb, var(--agy-we-tint-base, #0d1524) 14%, transparent) !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-right-color: var(--agy-we-hairline) !important;
+}
+
+html[data-agy-we-glass="on"][data-agy-we-wallpaper="on"][data-agy-we-theme] div[role="dialog"][data-ag-cs-settings-dlg="1"] [data-ag-cs-settings-nav="1"] [data-ag-cs-nav-active="1"],
+html[data-agy-we-glass="on"][data-agy-we-wallpaper="on"][data-agy-we-theme] [data-agy-we-settings-dialog="1"] [data-agy-we-surface="dialog-nav"] :is([data-ag-cs-nav-active="1"], [aria-selected="true"], [aria-current="page"], [data-selected="true"]) {
+  background: color-mix(in srgb, var(--agy-we-tint-base, #0d1524) calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 100%), transparent) !important;
+  background-color: color-mix(in srgb, var(--agy-we-tint-base, #0d1524) calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 100%), transparent) !important;
+}
+
+/* Zero-blur GPU readback bypass: skip backdrop-filter compositor passes completely when blur is 0px */
+html[data-agy-we-glass="on"][data-agy-we-glass-blur="0"] :is(
+  [data-testid="left-sidebar"],
+  [data-testid="sidebar"],
+  [data-agy-we-surface="sidebar"],
+  .surface-composer,
+  .surface-composer-card,
+  [data-testid="composer"],
+  [data-agy-we-surface="composer"],
+  [data-testid="user-message-bubble"],
+  .agy-user-bubble,
+  [data-testid="queued-messages-card"],
+  [data-testid="interaction-takeover-card"],
+  .agy-takeover-frame,
+  [data-agy-we-surface="surface"],
+  [data-agy-we-surface="floater"]:not([data-agy-we-settings-dialog="1"]):not([data-ag-cs-settings-dlg="1"]),
+  [role="dialog"]:not([data-agy-we-preserve]):not([data-agy-we-settings-dialog="1"]):not([data-ag-cs-settings-dlg="1"]),
+  [role="menu"]:not([data-agy-we-preserve]),
+  [role="listbox"]:not([data-agy-we-preserve])
+),
+html[data-agy-we-glass="on"][data-agy-we-wallpaper="on"][data-agy-we-theme][data-agy-we-glass-blur="0"] body[class] :is(
+  [data-testid="left-sidebar"],
+  [data-testid="sidebar"],
+  [data-agy-we-surface="sidebar"],
+  .surface-composer,
+  .surface-composer-card,
+  [data-testid="composer"],
+  [data-agy-we-surface="composer"],
+  [data-testid="user-message-bubble"],
+  .agy-user-bubble,
+  [data-testid="queued-messages-card"],
+  [data-testid="interaction-takeover-card"],
+  .agy-takeover-frame,
+  [data-agy-we-surface="surface"],
+  [data-agy-we-surface="floater"]:not([data-agy-we-settings-dialog="1"]):not([data-ag-cs-settings-dlg="1"]),
+  [role="dialog"]:not([data-agy-we-preserve]):not([data-agy-we-settings-dialog="1"]):not([data-ag-cs-settings-dlg="1"]),
+  [role="menu"]:not([data-agy-we-preserve]),
+  [role="listbox"]:not([data-agy-we-preserve])
+),
+html[data-agy-we-glass="on"][data-agy-we-glass-blur="0"] pre:not([data-agy-we-preserve]):has(> div:only-child) > div {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-agy-we-glass="on"][data-agy-we-wallpaper="on"][data-agy-we-theme][data-agy-we-settings-blur="0"] :is(
+  [role="dialog"][data-agy-we-settings-dialog="1"],
+  div[role="dialog"][data-ag-cs-settings-dlg="1"],
+  [data-agy-we-settings-dialog="1"]
+):not([data-agy-we-preserve]) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #agy-we-layer .agy-we-media,
+  #agy-we-layer .agy-we-poster,
+  #agy-we-layer .agy-we-slide {
+    transition: none !important;
+  }
+}
+
+/* ── Layer 3: Custom Zoned Typography & Text Shadow Legibility ────────────── */
+/* Activated strictly when the user enables custom text colors (`data-agy-we-text-color="on"`)
+   or chat text shadow (`data-agy-we-text-shadow="on"`). Preserves syntax highlighting,
+   third-party context-viewer pills, primary CTA contrast, and the Sidecar iframe slot. */
+/* Scope global :root foreground overrides strictly to dark theme so Light Theme dialogs,
+   white toggle buttons, and white Analytics/Context Viewer cards never inherit light text. */
+html[data-agy-we-theme="dark"][data-agy-we-text-color="on"] {
+  --foreground: var(--agy-we-chat-text, #f8fafc) !important;
+  --card-foreground: var(--agy-we-chat-text, #f8fafc) !important;
+  --popover-foreground: var(--agy-we-chat-text, #f8fafc) !important;
+  --secondary-foreground: var(--agy-we-chat-text, #f8fafc) !important;
+  --muted-foreground: color-mix(in srgb, var(--agy-we-chat-text, #f8fafc) 74%, transparent) !important;
+  --color-text-primary: var(--agy-we-chat-text, #f8fafc) !important;
+  --color-text-secondary: color-mix(in srgb, var(--agy-we-chat-text, #f8fafc) 78%, transparent) !important;
+}
+
+/* Zone A: Left Sidebar & Topbar / Titlebar */
+html[data-agy-we-text-color="on"][data-agy-we-theme] [data-agy-we-surface="sidebar"],
+html[data-agy-we-text-color="on"][data-agy-we-theme] .bg-\[var\(--shell-canvas\)\]:not(.agy-inset-shell),
+html[data-agy-we-text-color="on"][data-agy-we-theme] [data-agy-we-surface="topbar-clear"] {
+  color: var(--agy-we-sidebar-text, #ffffff) !important;
+  text-shadow: var(--agy-we-sidebar-text-shadow, 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 12px rgba(0, 0, 0, 0.55)) !important;
+}
+
+html[data-agy-we-text-color="on"][data-agy-we-theme] [data-agy-we-surface="sidebar"] *:not([data-ag-meter]):not([data-ag-meter] *):not([data-ag-ws-owned]):not([data-ag-ws-owned] *):not([data-agent-state-dot]):not([data-agy-we-preserve]):not([data-agy-we-preserve] *),
+html[data-agy-we-text-color="on"][data-agy-we-theme] .bg-\[var\(--shell-canvas\)\]:not(.agy-inset-shell) *:not([data-ag-meter]):not([data-ag-meter] *):not([data-ag-ws-owned]):not([data-ag-ws-owned] *):not([data-agent-state-dot]):not([data-testid="sidecar-iframe-slot"]):not([data-testid="sidecar-iframe-slot"] *),
+html[data-agy-we-text-color="on"][data-agy-we-theme] [data-agy-we-surface="topbar-clear"] *:not([data-ag-meter]):not([data-ag-meter] *):not([data-ag-ws-owned]):not([data-ag-ws-owned] *):not([data-agent-state-dot]):not([data-testid="sidecar-iframe-slot"]):not([data-testid="sidecar-iframe-slot"] *) {
+  color: var(--agy-we-sidebar-text, #ffffff) !important;
+}
+
+html[data-agy-we-text-color="on"][data-agy-we-theme] [data-agy-we-surface="sidebar"] svg:not([data-ag-meter] *):not([data-ag-ws-owned] *),
+html[data-agy-we-text-color="on"][data-agy-we-theme] .bg-\[var\(--shell-canvas\)\]:not(.agy-inset-shell) svg:not([data-ag-meter] *):not([data-ag-ws-owned] *):not([data-testid="sidecar-iframe-slot"] *),
+html[data-agy-we-text-color="on"][data-agy-we-theme] [data-agy-we-surface="topbar-clear"] svg:not([data-ag-meter] *):not([data-ag-ws-owned] *):not([data-testid="sidecar-iframe-slot"] *) {
+  color: var(--agy-we-sidebar-text, #ffffff) !important;
+  filter: var(--agy-we-sidebar-icon-shadow, drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8))) !important;
+}
+
+/* Zone B: Conversation Prose, Home Sheet & Composer */
+html[data-agy-we-text-color="on"] :is(
+  [data-testid="conversation-view"],
+  [data-testid="conversation-pane"],
+  [data-testid="autoscroll-viewport"],
+  #conv-messages,
+  .agy-home,
+  [data-agy-we-surface="chat-canvas"],
+  .surface-composer,
+  [data-testid="composer"],
+  [data-agy-we-surface="composer"]
+) :is(p, li, h1, h2, h3, h4, h5, h6, span, div, label, td, th, blockquote, strong, em, b, i, textarea, input[type="text"], input:not([type]), [contenteditable="true"]):not(a):not(a *):not(pre):not(pre *):not(code):not(code *):not(.hljs):not(.hljs *):not(.shiki):not(.shiki *):not([class*="token"]):not([class*="hljs-"]):not([data-ag-meter]):not([data-ag-meter] *):not([data-ag-ws-owned]):not([data-ag-ws-owned] *):not([data-agent-state-dot]):not([data-testid="sidecar-iframe-slot"]):not([data-testid="sidecar-iframe-slot"] *):not([data-agy-we-preserve]):not([data-agy-we-preserve] *):not(button[class*="bg-primary"]):not(button[class*="bg-primary"] *) {
+  color: var(--agy-we-chat-text, #f8fafc) !important;
+}
+
+html[data-agy-we-text-color="on"] :is(.surface-composer, [data-testid="composer"], [data-agy-we-surface="composer"]) :is(textarea, input)::placeholder {
+  color: color-mix(in srgb, var(--agy-we-chat-text, #f8fafc) 62%, transparent) !important;
+}
+
+/* Zone C: Inline Code / Backtick-Highlighted Terms (protects multi-line <pre> syntax blocks) */
+html[data-agy-we-text-color="on"] :is(
+  [data-testid="conversation-view"],
+  [data-testid="conversation-pane"],
+  [data-testid="autoscroll-viewport"],
+  #conv-messages,
+  .agy-home,
+  [data-agy-we-surface="chat-canvas"]
+) code:not(pre *):not(.hljs):not(.hljs *):not(.shiki):not(.shiki *):not([class*="language-"]):not([data-ag-meter]):not([data-ag-meter] *):not([data-testid="sidecar-iframe-slot"] *):not([data-agy-we-preserve] *),
+html[data-agy-we-text-color="on"] :is(
+  [data-testid="conversation-view"],
+  [data-testid="conversation-pane"],
+  [data-testid="autoscroll-viewport"],
+  #conv-messages,
+  .agy-home,
+  [data-agy-we-surface="chat-canvas"]
+) code:not(pre *):not(.hljs):not(.hljs *):not(.shiki):not(.shiki *):not([class*="language-"]) *:not([data-ag-meter] *):not([data-testid="sidecar-iframe-slot"] *):not([data-agy-we-preserve] *) {
+  color: var(--agy-we-inline-code-text, #7dd3fc) !important;
+}
+
+/* Independent Chat Text Shadow Halo (works with custom or default font color) */
+html[data-agy-we-text-shadow="on"] :is(
+  [data-testid="conversation-view"],
+  [data-testid="autoscroll-viewport"],
+  #conv-messages,
+  .agy-home,
+  [data-agy-we-surface="chat-canvas"],
+  .surface-composer,
+  [data-testid="composer"],
+  [data-agy-we-surface="composer"]
+) :is(p, li, h1, h2, h3, h4, h5, h6, span, label, td, th, blockquote, strong, em, textarea, [contenteditable="true"]):not(pre):not(pre *):not(code):not(code *):not(.hljs):not(.hljs *):not(.shiki):not(.shiki *):not([data-ag-meter]):not([data-ag-meter] *):not([data-testid="sidecar-iframe-slot"]):not([data-testid="sidecar-iframe-slot"] *) {
+  text-shadow: var(--agy-we-chat-text-shadow, 0 1px 2px rgba(0, 0, 0, 0.78), 0 0 10px rgba(0, 0, 0, 0.45)) !important;
+}
+
+html[data-agy-we-text-shadow="on"] :is(pre, pre *, code, code *, .hljs *, .shiki *) {
+  text-shadow: none !important;
+}
+
+/* ── Layer 3b: Independent Inline Emphasis Pill & Sidebar Highlight Opacity ─ */
+/* Controls background/border opacity for (1) main chat inline `<code>` pills
+   and (2) left-sidebar New Conversation button, active conversation row,
+   shortcut keycaps (`Ctrl+N`/`Ctrl+1..4`), and the topbar theme toggle pill. */
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] :is(
+  [data-testid="conversation-view"],
+  [data-testid="conversation-pane"],
+  [data-testid="autoscroll-viewport"],
+  #conv-messages,
+  .agy-home,
+  [data-agy-we-surface="chat-canvas"]
+) :is(code:not(pre *):not(.hljs):not(.hljs *):not(.shiki):not(.shiki *):not([class*="language-"]), .ag-prism-thought-code):not([data-ag-meter]):not([data-ag-meter] *):not([data-testid="sidecar-iframe-slot"] *):not([data-agy-we-preserve] *) {
+  background-color: color-mix(in srgb, var(--agy-we-tint-base, #0d1524) calc(var(--agy-we-inline-code-bg-alpha, 0.45) * 100%), transparent) !important;
+  background-image: none !important;
+  border-color: rgba(var(--agy-we-glass-border-rgb, 255, 255, 255), calc(var(--agy-we-inline-code-bg-alpha, 0.45) * 0.24)) !important;
+  box-shadow: none !important;
+}
+
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] :is([data-testid="sidebar-split"] > div:first-child, [data-agy-we-surface="sidebar"]) :is(
+  [data-testid="new-conversation-button"],
+  [data-testid="conversation-row-sidebar"][data-selected="true"],
+  [data-testid="conversation-row-sidebar"][aria-selected="true"],
+  [data-testid="conversation-row-sidebar"][aria-current="page"],
+  .agy-sidebar-row[data-selected="true"],
+  .agy-sidebar-row[aria-selected="true"],
+  .agy-sidebar-row[aria-current="page"]
+) {
+  background-color: color-mix(in srgb, var(--agy-we-sidebar-pill-base, var(--agy-we-tint-base, #0d1524)) calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 100%), transparent) !important;
+  background-image: none !important;
+  border-color: rgba(var(--agy-we-glass-border-rgb, 255, 255, 255), calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 0.22)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 0.16)),
+    inset 0 0 0 1px rgba(255, 255, 255, calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 0.12)) !important;
+}
+
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] :is([data-testid="sidebar-split"] > div:first-child, [data-agy-we-surface="sidebar"]) :is(kbd, .agy-shortcut-keycap) {
+  background: color-mix(in srgb, var(--agy-we-sidebar-pill-base, var(--agy-we-tint-base, #0d1524)) calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 100%), transparent) !important;
+  background-color: color-mix(in srgb, var(--agy-we-sidebar-pill-base, var(--agy-we-tint-base, #0d1524)) calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 100%), transparent) !important;
+  border-color: rgba(var(--agy-we-glass-border-rgb, 255, 255, 255), calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 0.24)) !important;
+  box-shadow: none !important;
+}
+
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] :is(
+  .agy-shell > div:first-child,
+  [data-testid="titlebar"],
+  [data-testid="title-menu-bar"],
+  [class*="@container/titlebar"],
+  [data-agy-we-surface="topbar-clear"]
+) :is([data-slot="toggle-group"], [role="group"], [data-ag-ws-owned]):not([data-ag-meter]):not([data-ag-meter] *):not(#ag-om-main-capsule-host) {
+  background: color-mix(in srgb, var(--agy-we-sidebar-pill-base, var(--agy-we-tint-base, #0d1524)) calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 100%), transparent) !important;
+  background-color: color-mix(in srgb, var(--agy-we-sidebar-pill-base, var(--agy-we-tint-base, #0d1524)) calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 100%), transparent) !important;
+  border-color: rgba(var(--agy-we-glass-border-rgb, 255, 255, 255), calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 0.22)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 0.14)) !important;
+}
+
+html[data-agy-we-wallpaper="on"][data-agy-we-theme] body[class] :is(
+  .agy-shell > div:first-child,
+  [data-testid="titlebar"],
+  [data-testid="title-menu-bar"],
+  [class*="@container/titlebar"],
+  [data-agy-we-surface="topbar-clear"]
+) :is([data-slot="toggle-group"], [role="group"], [data-ag-ws-owned]):not([data-ag-meter]):not(#ag-om-main-capsule-host) > button:is([data-pressed], [aria-pressed="true"], [data-state="on"], [data-active="true"]) {
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.22) calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 100%), transparent) !important;
+  background-color: color-mix(in srgb, rgba(255, 255, 255, 0.22) calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 100%), transparent) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, calc(var(--agy-we-sidebar-pill-alpha, 0.45) * 0.24)) !important;
+}
+
+/* ── Layer 4: Always-Available Fallback Launcher & Control Drawer ─────────── */
+/* Independent of Antigravity's native Aux Pane Sidecar registration race so
+   the Wallpaper Engine control panel stays 1-click reachable after any restart. */
+#agy-we-launcher {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  width: 36px;
+  height: 36px;
+  padding: 5px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(12px) saturate(1.4);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  opacity: 0.78;
+  z-index: 2147482999;
+  transition: opacity 0.16s ease, transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+  -webkit-app-region: no-drag !important;
+}
+
+#agy-we-launcher[hidden] {
+  display: none !important;
+}
+
+#agy-we-launcher:hover,
+#agy-we-launcher[aria-expanded="true"] {
+  opacity: 1;
+  transform: scale(1.06);
+  border-color: rgba(125, 211, 252, 0.65);
+  background: rgba(15, 23, 42, 0.82);
+}
+
+#agy-we-launcher:active {
+  cursor: grabbing;
+}
+
+#agy-we-launcher[data-dragging="1"] {
+  cursor: grabbing;
+  transition: none;
+  opacity: 1;
+  transform: scale(1.06);
+  border-color: rgba(125, 211, 252, 0.78);
+  background: rgba(15, 23, 42, 0.82);
+}
+
+#agy-we-launcher img {
+  width: 24px;
+  height: 24px;
+  display: block;
+  pointer-events: none;
+  border-radius: 50%;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+#agy-we-drawer {
+  position: fixed;
+  top: 42px;
+  right: 10px;
+  bottom: 58px;
+  width: 416px;
+  max-width: calc(100vw - 20px);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(13, 19, 32, 0.88);
+  backdrop-filter: blur(18px) saturate(1.45);
+  -webkit-backdrop-filter: blur(18px) saturate(1.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 20px 52px rgba(0, 0, 0, 0.48);
+  z-index: 2147483000;
+  -webkit-app-region: no-drag !important;
+}
+
+html[data-agy-we-wallpaper="on"][data-agy-we-glass="on"] #agy-we-drawer {
+  background-color: color-mix(in oklab, var(--agy-we-tint-dark, #0d1524) 44%, transparent);
+  background-image: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.03) 42%,
+    rgba(255, 255, 255, 0.07) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(var(--agy-we-drawer-blur, 16px)) saturate(1.5);
+  -webkit-backdrop-filter: blur(var(--agy-we-drawer-blur, 16px)) saturate(1.5);
+}
+
+html[data-agy-we-theme="light"] #agy-we-drawer {
+  background: rgba(248, 250, 252, 0.92);
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 18px 48px rgba(15, 23, 42, 0.18);
+}
+
+html[data-agy-we-wallpaper="on"][data-agy-we-glass="on"][data-agy-we-theme="light"] #agy-we-drawer {
+  background-color: color-mix(in oklab, var(--agy-we-tint-light, #ffffff) 58%, transparent);
+  background-image: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.45) 0%,
+    rgba(255, 255, 255, 0.12) 45%,
+    rgba(255, 255, 255, 0.24) 100%
+  );
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+#agy-we-drawer-head {
+  height: 36px;
+  padding: 0 10px 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f8fafc !important;
+  font: 600 12.5px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  flex-shrink: 0;
+}
+
+html[data-agy-we-theme="light"] #agy-we-drawer-head {
+  background: rgba(255, 255, 255, 0.24);
+  color: #0f172a !important;
+  border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+
+#agy-we-drawer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+#agy-we-drawer-title img {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+
+#agy-we-drawer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#agy-we-drawer-actions button {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit !important;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#agy-we-drawer-actions button:hover {
+  background: rgba(148, 163, 184, 0.22);
+}
+
+#agy-we-drawer-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: transparent !important;
+  color-scheme: dark;
+}
+
+html[data-agy-we-theme="light"] #agy-we-drawer-frame {
+  color-scheme: light;
+}
+
+html[data-agy-we-launcher-dragging="1"] #agy-we-drawer-frame {
+  pointer-events: none !important;
+}

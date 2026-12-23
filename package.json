@@ -1,0 +1,41 @@
+{
+  "name": "antigravity-wallpaper-engine",
+  "version": "0.2.0",
+  "description": "Antigravity 2.0 Desktop App Wallpaper Engine plugin (Route B): full-UI behind-window dynamic wallpaper, full-UI iOS Liquid Glass, and live Wallpaper Engine linkage.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "author": "Venn8845",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Venn8845/antigravity-wallpaper-engine.git"
+  },
+  "homepage": "https://github.com/Venn8845/antigravity-wallpaper-engine#readme",
+  "bugs": {
+    "url": "https://github.com/Venn8845/antigravity-wallpaper-engine/issues"
+  },
+  "keywords": [
+    "antigravity",
+    "wallpaper-engine",
+    "liquid-glass",
+    "webwallgl",
+    "electron",
+    "plugin",
+    "windows"
+  ],
+  "scripts": {
+    "start": "node sidecars/wallpaper/server.mjs",
+    "test": "node --test",
+    "install:plugin": "powershell -ExecutionPolicy Bypass -File scripts/install.ps1",
+    "build:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1",
+    "host:status": "node cli.js status",
+    "host:install": "node cli.js install",
+    "host:uninstall": "node cli.js uninstall",
+    "host:recover": "node cli.js recover"
+  },
+  "dependencies": {
+    "webwallgl": "^3.1.1"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "command": "node",
+  "args": ["server.mjs"],
+  "restart_policy": "always",
+  "display_name": "壁纸引擎",
+  "description": "在 Antigravity 右侧辅助栏实时渲染并管理本机 Wallpaper Engine（Scene / Web / Video / 图片幻灯片）与本地上传壁纸，支持沉浸舞台模式与属性调节。",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": true
+  },
+  "ui_config": {
+    "display_name": "壁纸引擎",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "壁纸引擎"
+      }
+    ]
+  }
+}

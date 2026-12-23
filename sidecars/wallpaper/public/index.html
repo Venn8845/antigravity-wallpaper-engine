@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="zh-CN" data-color-scheme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>壁纸引擎 · Antigravity</title>
+  <script src="/preload.js"></script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Compact Now-Playing Control Bar (preview stage removed to save GPU & panel space) -->
+    <section id="stage" class="stage-bar" aria-label="当前壁纸控制栏">
+      <div class="stage-hud-left">
+        <div id="stage-disc" class="stage-disc" aria-hidden="true">
+          <div id="stage-disc-cover" class="stage-disc-cover">
+            <img id="stage-disc-img" class="stage-disc-img hidden" alt="" decoding="async" />
+            <span id="stage-disc-empty" class="stage-disc-empty">♪</span>
+          </div>
+        </div>
+        <div class="stage-meta">
+          <span id="stage-title" class="stage-title">未播放</span>
+          <span id="stage-sub" class="stage-sub">未选择壁纸</span>
+        </div>
+      </div>
+      <div class="stage-hud-actions">
+        <button id="btn-prev" class="icon-btn" type="button" title="上一张" aria-label="上一张">⏮</button>
+        <button id="btn-pause" class="icon-btn" type="button" title="暂停主窗口动态壁纸 (Ctrl+Shift+Alt+W)" aria-label="暂停或恢复主窗口动态壁纸">⏸</button>
+        <button id="btn-next" class="icon-btn" type="button" title="下一张" aria-label="下一张">⏭</button>
+        <button id="btn-mute" class="icon-btn" type="button" title="静音 / 取消静音" aria-label="静音或取消静音">🔇</button>
+        <button id="btn-clear" class="icon-btn" type="button" title="清空当前壁纸" aria-label="清空当前壁纸">✕</button>
+      </div>
+    </section>
+
+    <!-- Host Main-Window Overlay Status Bar (Route B) -->
+    <div id="host-bar" class="host-bar">
+      <div class="host-bar-left">
+        <span id="host-dot" class="status-dot warn" aria-hidden="true"></span>
+        <span id="host-bar-text" class="host-bar-text">主窗口壁纸状态：检测中...</span>
+      </div>
+      <label class="host-bar-toggle" title="开启或临时关闭 Antigravity 主窗口背景壁纸与毛玻璃效果">
+        <span>显示壁纸</span>
+        <input id="ctl-host-overlay" type="checkbox" checked />
+      </label>
+    </div>
+
+    <!-- Main Tabbed Panel (hidden in Theater Mode) -->
+    <main id="panel" class="panel">
+      <nav class="tab-bar" role="tablist" aria-label="壁纸引擎功能页签">
+        <button class="tab-btn active" data-tab="library" role="tab" aria-selected="true" type="button">壁纸库</button>
+        <button class="tab-btn" data-tab="appearance" role="tab" aria-selected="false" type="button">外观播放</button>
+        <button class="tab-btn" data-tab="props" role="tab" aria-selected="false" type="button">壁纸属性</button>
+        <button class="tab-btn" data-tab="settings" role="tab" aria-selected="false" type="button">设置诊断</button>
+      </nav>
+
+      <!-- Tab 1: Wallpaper Library -->
+      <section id="tab-library" class="tab-pane active" role="tabpanel">
+        <!-- Wallpaper Engine Live Linkage Card -->
+        <div id="we-link-card" class="we-link-card">
+          <div class="we-link-top">
+            <div class="we-link-info">
+              <span class="we-link-badge">WE 联动</span>
+              <span id="we-active-summary" class="we-link-summary">正在读取 Wallpaper Engine 当前壁纸...</span>
+            </div>
+            <div class="we-link-actions">
+              <select id="ctl-we-monitor" class="select select-xs" aria-label="选择 Wallpaper Engine 显示器">
+                <option value="Monitor0">Monitor0</option>
+              </select>
+              <button id="btn-we-sync" class="btn btn-primary btn-sm" type="button" title="将 Wallpaper Engine 当前显示器壁纸同步到 Antigravity">同步</button>
+            </div>
+          </div>
+          <label class="field-switch we-link-follow">
+            <span>自动跟随 Wallpaper Engine 切换</span>
+            <input id="ctl-we-follow" type="checkbox" />
+          </label>
+        </div>
+
+        <div class="toolbar">
+          <div class="search-wrap">
+            <input id="search-input" class="input" type="search" placeholder="搜索壁纸标题或 ID..." autocomplete="off" />
+          </div>
+          <button id="btn-refresh" class="btn btn-secondary" type="button" title="重新扫描本机壁纸">刷新</button>
+          <button id="btn-upload" class="btn btn-primary" type="button" title="上传本地 JPG/PNG/WebP/MP4">上传</button>
+          <input id="upload-file-input" type="file" accept="image/jpeg,image/png,image/webp,video/mp4" multiple hidden />
+        </div>
+
+        <div class="filter-row" id="type-filters">
+          <button class="chip active" data-filter="all" type="button">全部</button>
+          <button class="chip" data-filter="scene" type="button">场景</button>
+          <button class="chip" data-filter="video" type="button">视频</button>
+          <button class="chip" data-filter="web" type="button">网页</button>
+          <button class="chip" data-filter="image" type="button">图片</button>
+          <button class="chip" data-filter="own" type="button">本地上传</button>
+        </div>
+
+        <div id="library-meta" class="meta-bar">正在加载壁纸库...</div>
+        <div id="library-grid" class="card-grid"></div>
+        <div id="library-empty" class="empty-box hidden">
+          <div class="empty-title">暂无匹配的壁纸</div>
+          <div id="library-empty-hint" class="empty-desc">
+            未检测到本机 Wallpaper Engine 目录时，可直接点击「上传」导入本地图片/视频，或在「设置诊断」中指定自定义壁纸目录。
+          </div>
+          <div class="empty-actions">
+            <button id="btn-empty-upload" class="btn btn-primary" type="button">上传本地图片 / 视频</button>
+            <button id="btn-empty-settings" class="btn btn-secondary" type="button">配置壁纸目录</button>
+          </div>
+        </div>
+        <div id="library-pager" class="pager hidden">
+          <button id="btn-page-prev" class="btn btn-secondary btn-sm" type="button">‹ 上一页</button>
+          <span id="pager-info" class="pager-info"></span>
+          <button id="btn-page-next" class="btn btn-secondary btn-sm" type="button">下一页 ›</button>
+        </div>
+      </section>
+
+      <!-- Tab 2: Appearance & Playback -->
+      <section id="tab-appearance" class="tab-pane" role="tabpanel">
+        <div class="card-section">
+          <div class="section-title">外观参数预设</div>
+          <div id="preset-chips" class="swatch-row" aria-label="外观参数预设列表"></div>
+          <div class="field-row">
+            <input id="input-preset-name" class="input" type="text" maxlength="40" placeholder="输入预设名称（新建或改名）" />
+          </div>
+          <div class="swatch-row">
+            <button id="btn-preset-save-new" class="btn btn-primary btn-sm" type="button">另存为新预设</button>
+            <button id="btn-preset-overwrite" class="btn btn-secondary btn-sm" type="button">覆盖更新</button>
+            <button id="btn-preset-set-default" class="btn btn-secondary btn-sm" type="button">设为默认</button>
+            <button id="btn-preset-delete" class="btn btn-danger btn-sm" type="button">删除</button>
+          </div>
+          <div id="preset-hint" class="meta-bar">点击预设即可应用全套外观参数（不换壁纸）；★ 表示当前默认预设</div>
+        </div>
+
+        <div class="card-section">
+          <div class="section-title">界面毛玻璃（主窗口）</div>
+          <label class="field-switch">
+            <span>开启界面毛玻璃</span>
+            <input id="ctl-glass-on" type="checkbox" checked />
+          </label>
+          <label class="field-switch" title="开启后左侧对话列表会叠加磨砂层；关闭则完全透明直接露出壁纸">
+            <span>左侧栏磨砂底（关闭则纯透明露壁纸）</span>
+            <input id="ctl-sidebar-glass" type="checkbox" checked />
+          </label>
+          <label class="field-slider" title="控制聊天框、气泡和卡片背后的毛玻璃模糊程度；设为 0 px 可关闭模糊合成以节省显卡">
+            <div class="field-head"><span>毛玻璃模糊度（0px 最省显卡）</span><span id="val-glass-blur" class="field-val">18 px</span></div>
+            <input id="ctl-glass-blur" type="range" min="0" max="40" step="1" value="18" />
+          </label>
+          <label class="field-slider" title="调节玻璃表面的半透明着底浓淡，数值越低越通透">
+            <div class="field-head"><span>玻璃底色浓度（越低越透明）</span><span id="val-glass-alpha" class="field-val">28%</span></div>
+            <input id="ctl-glass-alpha" type="range" min="0" max="100" step="1" value="28" />
+          </label>
+          <details class="sub-collapsible">
+            <summary class="sub-summary">高级样式微调（8 项）</summary>
+            <div class="card-collapsible-body">
+              <label class="field-slider" title="壁纸太亮或太花时自动加深玻璃衬底，保证文字清晰可读；想要极简通透可调低或设为 0%">
+                <div class="field-head"><span>防刺眼自动加底（亮壁纸防字糊）</span><span id="val-glass-fidelity" class="field-val">100%</span></div>
+                <input id="ctl-glass-fidelity" type="range" min="0" max="100" step="5" value="100" />
+              </label>
+              <label class="field-slider" title="卡片与输入框顶部的玻璃反光质感强度">
+                <div class="field-head"><span>顶部反光高光</span><span id="val-glass-sheen" class="field-val">100%</span></div>
+                <input id="ctl-glass-sheen" type="range" min="0" max="100" step="5" value="100" />
+              </label>
+              <label class="field-slider" title="仅给中间对话内容区垫一层半透明暗底，不影响左右侧栏壁纸亮度">
+                <div class="field-head"><span>聊天背景压暗层（仅中间对话区）</span><span id="val-chat-veil" class="field-val">0%</span></div>
+                <input id="ctl-chat-veil" type="range" min="0" max="90" step="5" value="0" />
+              </label>
+              <label class="field-slider" title="聊天输入框、气泡和弹窗外圈细边框的明暗程度">
+                <div class="field-head"><span>卡片描边亮度</span><span id="val-glass-border" class="field-val">35%</span></div>
+                <input id="ctl-glass-border" type="range" min="0" max="100" step="5" value="35" />
+              </label>
+              <label class="field-slider" title="控制聊天正文里反引号行内代码与关键词胶囊的背景不透明度">
+                <div class="field-head"><span>行内代码 / 高亮词底色深浅</span><span id="val-inline-code-bg-alpha" class="field-val">45%</span></div>
+                <input id="ctl-inline-code-bg-alpha" type="range" min="0" max="100" step="5" value="45" />
+              </label>
+              <label class="field-slider" title="控制左侧「新建会话」、当前选中对话行、Ctrl+N 快捷键和顶栏按钮的底色不透明度">
+                <div class="field-head"><span>左侧选中项 / 快捷键徽标底色</span><span id="val-sidebar-highlight-alpha" class="field-val">45%</span></div>
+                <input id="ctl-sidebar-highlight-alpha" type="range" min="0" max="100" step="5" value="45" />
+              </label>
+              <label class="field-slider" title="单独调节 Antigravity 设置弹窗背后的毛玻璃模糊半径">
+                <div class="field-head"><span>设置弹窗背景模糊度</span><span id="val-settings-blur" class="field-val">24 px</span></div>
+                <input id="ctl-settings-blur" type="range" min="0" max="60" step="2" value="24" />
+              </label>
+              <div class="tint-row">
+                <label class="tint-picker">
+                  <span>浅色主题玻璃色</span>
+                  <input id="ctl-tint-light" type="color" value="#ffffff" />
+                </label>
+                <label class="tint-picker">
+                  <span>深色主题玻璃色</span>
+                  <input id="ctl-tint-dark" type="color" value="#0d1524" />
+                </label>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <details class="card-section card-collapsible">
+          <summary class="section-title section-summary">界面文字颜色（主窗口）</summary>
+          <div class="card-collapsible-body">
+            <label class="field-switch">
+              <span>自定义界面文字颜色（关则恢复默认）</span>
+              <input id="ctl-text-color-on" type="checkbox" />
+            </label>
+            <div class="tint-row">
+              <label class="tint-picker">
+                <span>侧栏与顶栏文字</span>
+                <input id="ctl-sidebar-text-color" type="color" value="#ffffff" />
+              </label>
+              <label class="tint-picker">
+                <span>对话与输入文字</span>
+                <input id="ctl-chat-text-color" type="color" value="#f8fafc" />
+              </label>
+              <label class="tint-picker">
+                <span>强调 / 行内代码文字</span>
+                <input id="ctl-inline-code-text-color" type="color" value="#7dd3fc" />
+              </label>
+            </div>
+            <div class="swatch-row" id="text-color-presets" aria-label="文字配色快捷预设">
+              <button class="chip" data-text-preset="pureWhite" type="button" title="纯白正文 + 清澈天青代码高亮 + 阴影护底（百搭暗色与动漫壁纸）">纯净天青</button>
+              <button class="chip" data-text-preset="warmIvory" type="button" title="纸感柔白正文 + 暖橘代码高亮 + 阴影护底（久看不刺眼、不发黄）">柔白暖橘</button>
+              <button class="chip" data-text-preset="iceBlue" type="button" title="冷白正文 + 清透薄荷绿代码高亮 + 阴影护底（蓝紫/夜景壁纸高对比）">冷白薄荷</button>
+              <button class="chip" data-text-preset="darkInk" type="button" title="仅适合亮白/浅色壁纸：深墨文字，保持界面文字与图标清晰可读">浅壁纸深墨</button>
+            </div>
+            <label class="field-switch">
+              <span>聊天文字加阴影（亮壁纸更清晰）</span>
+              <input id="ctl-text-shadow" type="checkbox" />
+            </label>
+          </div>
+        </details>
+
+        <details class="card-section card-collapsible">
+          <summary class="section-title section-summary">壁纸画面调节</summary>
+          <div class="card-collapsible-body">
+            <label class="field-slider">
+              <div class="field-head"><span>背景壁纸模糊度</span><span id="val-blur" class="field-val">0 px</span></div>
+              <input id="ctl-blur" type="range" min="0" max="24" step="1" value="0" />
+            </label>
+            <label class="field-slider" title="在整个背景壁纸上铺一层黑色半透明遮罩，降低壁纸亮度防刺眼">
+              <div class="field-head"><span>全屏壁纸压暗（防刺眼）</span><span id="val-scrim" class="field-val">15%</span></div>
+              <input id="ctl-scrim" type="range" min="0" max="90" step="1" value="15" />
+            </label>
+            <label class="field-slider" title="降低壁纸自身的不透明度，数值越低越隐约融入客户端底色">
+              <div class="field-head"><span>壁纸可见度</span><span id="val-opacity" class="field-val">100%</span></div>
+              <input id="ctl-opacity" type="range" min="15" max="100" step="1" value="100" />
+            </label>
+            <div class="field-row">
+              <span class="field-label">画面填充方式</span>
+              <select id="ctl-fit" class="select">
+                <option value="cover">铺满裁剪 (cover)</option>
+                <option value="contain">完整居中不裁剪 (contain)</option>
+                <option value="fill">强行拉伸填满 (fill)</option>
+              </select>
+            </div>
+            <label class="field-switch">
+              <span>水平镜像翻转</span>
+              <input id="ctl-flip" type="checkbox" />
+            </label>
+          </div>
+        </details>
+
+        <div class="card-section">
+          <div class="section-title">性能与播放</div>
+          <label class="field-switch" title="关闭后动态场景与网页壁纸不再运行 WebGL，仅显示静态封面，最省显卡">
+            <span>动态场景实时渲染（关则仅显示封面）</span>
+            <input id="ctl-scene-live" type="checkbox" checked />
+          </label>
+          <div class="field-row">
+            <span class="field-label">场景帧率上限</span>
+            <select id="ctl-scene-fps" class="select">
+              <option value="15">15 fps（节能）</option>
+              <option value="30" selected>30 fps（均衡，默认）</option>
+              <option value="60">60 fps（流畅）</option>
+            </select>
+          </div>
+          <div class="field-row" title="降低渲染清晰度倍率可大幅降低 2K/4K 屏的显卡占用，推荐 0.75×">
+            <span class="field-label">场景渲染清晰度（推荐 0.75×）</span>
+            <select id="ctl-scene-dpr" class="select">
+              <option value="0.5">0.5×（超省显卡）</option>
+              <option value="0.75" selected>0.75×（均衡省电，推荐）</option>
+              <option value="1">1.0×（标准 1×）</option>
+              <option value="0">原生高分屏（最吃显卡）</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <span class="field-label">视频播放倍速</span>
+            <select id="ctl-rate" class="select">
+              <option value="0.5">0.5×</option>
+              <option value="0.75">0.75×</option>
+              <option value="1">1.0×</option>
+              <option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2.0×</option>
+            </select>
+          </div>
+          <label class="field-switch">
+            <span>壁纸静音</span>
+            <input id="ctl-muted" type="checkbox" checked />
+          </label>
+          <label class="field-slider">
+            <div class="field-head"><span>壁纸音量</span><span id="val-volume" class="field-val">50%</span></div>
+            <input id="ctl-volume" type="range" min="0" max="100" step="1" value="50" />
+          </label>
+          <label class="field-switch" title="最小化或隐藏 Antigravity 窗口时自动暂停动态壁纸渲染">
+            <span>最小化窗口时自动暂停（省显卡）</span>
+            <input id="ctl-pause-hidden" type="checkbox" checked />
+          </label>
+          <label class="field-switch" title="切换到其他软件窗口时自动暂停动态壁纸，切回 Antigravity 自动恢复">
+            <span>切去其他软件时自动暂停（省显卡）</span>
+            <input id="ctl-pause-blur" type="checkbox" checked />
+          </label>
+        </div>
+
+        <details class="card-section card-collapsible">
+          <summary class="section-title section-summary">自动轮播</summary>
+          <div class="card-collapsible-body">
+            <label class="field-switch">
+              <span>开启自动轮播</span>
+              <input id="ctl-rotate-on" type="checkbox" />
+            </label>
+            <div class="field-row">
+              <span class="field-label">轮播间隔</span>
+              <select id="ctl-rotate-sec" class="select">
+                <option value="30">30 秒</option>
+                <option value="60">1 分钟</option>
+                <option value="300">5 分钟</option>
+                <option value="900">15 分钟</option>
+                <option value="1800">30 分钟</option>
+                <option value="3600">1 小时</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <span class="field-label">轮播顺序</span>
+              <select id="ctl-rotate-order" class="select">
+                <option value="sequential">按列表顺序</option>
+                <option value="random">随机切换</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <span class="field-label">多图壁纸切换间隔</span>
+              <select id="ctl-slide-sec" class="select">
+                <option value="0">跟随壁纸默认</option>
+                <option value="5">5 秒</option>
+                <option value="10">10 秒</option>
+                <option value="30">30 秒</option>
+                <option value="60">1 分钟</option>
+              </select>
+            </div>
+          </div>
+        </details>
+
+        <div class="action-bar">
+          <button id="btn-reset-appearance" class="btn btn-secondary" type="button">还原为当前默认预设</button>
+        </div>
+      </section>
+
+      <!-- Tab 3: Wallpaper Engine Properties -->
+      <section id="tab-props" class="tab-pane" role="tabpanel">
+        <div id="props-container" class="card-section">
+          <div class="empty-desc">选中一张动态场景或网页类型的 Wallpaper Engine 壁纸后，可在此微调该壁纸自带的自定义参数。</div>
+        </div>
+      </section>
+
+      <!-- Tab 4: Settings & Diagnostics -->
+      <section id="tab-settings" class="tab-pane" role="tabpanel">
+        <div class="card-section">
+          <div class="section-title">悬浮入口</div>
+          <label class="field-label"><input id="ctl-launcher-visible" type="checkbox" checked /> 显示悬浮入口</label>
+          <button id="btn-reset-launcher" class="btn btn-secondary btn-sm" type="button">重置浮标位置</button>
+          <div class="hint-text">隐藏后仍可用 Ctrl+Shift+Alt+P 打开控制面板。</div>
+        </div>
+        <div class="card-section">
+          <div class="section-title">运行状态</div>
+          <dl id="health-list" class="kv-list"></dl>
+        </div>
+
+        <div class="card-section">
+          <div class="section-title">Wallpaper Engine / 自定义目录</div>
+          <div class="field-block">
+            <label class="field-label" for="input-steam-root">Steam 或 Wallpaper Engine 根目录（可选覆盖）</label>
+            <div class="input-row">
+              <input id="input-steam-root" class="input" type="text" placeholder="例如 D:\SteamLibrary 或 D:\Games\wallpaper_engine" />
+              <button id="btn-browse-steam" class="btn btn-secondary btn-sm" type="button">浏览</button>
+            </div>
+          </div>
+          <div class="field-block">
+            <label class="field-label" for="input-custom-dir">额外本地壁纸项目目录（含 project.json 子目录）</label>
+            <div class="input-row">
+              <input id="input-custom-dir" class="input" type="text" placeholder="例如 E:\Wallpapers" />
+              <button id="btn-browse-custom" class="btn btn-secondary btn-sm" type="button">浏览</button>
+              <button id="btn-add-custom" class="btn btn-secondary btn-sm" type="button">添加</button>
+            </div>
+            <ul id="custom-dirs-list" class="dir-list"></ul>
+          </div>
+          <div class="action-bar">
+            <button id="btn-save-roots" class="btn btn-primary" type="button">保存目录并重新扫描</button>
+          </div>
+        </div>
+
+        <div class="card-section">
+          <div class="section-title">WE 官方素材目录（可选 · 补全动态场景缺失贴图）</div>
+          <div class="field-block">
+            <div class="input-row">
+              <input id="input-we-assets" class="input" type="text" placeholder="例如 ...\wallpaper_engine\assets" />
+              <button id="btn-browse-assets" class="btn btn-secondary btn-sm" type="button">浏览</button>
+              <button id="btn-save-assets" class="btn btn-secondary btn-sm" type="button">保存</button>
+            </div>
+            <div id="we-assets-hint" class="hint-text"></div>
+          </div>
+        </div>
+
+        <div class="card-section">
+          <div class="section-head-row">
+            <div class="section-title">运行诊断日志</div>
+            <button id="btn-refresh-diag" class="btn btn-secondary btn-sm" type="button">刷新日志</button>
+          </div>
+          <pre id="diag-output" class="diag-log">点击“刷新日志”读取最近渲染与请求诊断...</pre>
+        </div>
+      </section>
+    </main>
+
+    <!-- Directory Browser Modal -->
+    <div id="dir-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="dir-modal-title">
+      <div class="modal-card">
+        <div class="modal-head">
+          <span id="dir-modal-title" class="modal-title">选择目录</span>
+          <button id="dir-modal-close" class="icon-btn" type="button" aria-label="关闭">✕</button>
+        </div>
+        <div class="dir-current-bar">
+          <button id="dir-modal-up" class="btn btn-secondary btn-sm" type="button">↑ 上级</button>
+          <span id="dir-modal-current" class="dir-current-path">磁盘根目录</span>
+        </div>
+        <div id="dir-modal-list" class="dir-modal-list"></div>
+        <div class="modal-foot">
+          <button id="dir-modal-cancel" class="btn btn-secondary" type="button">取消</button>
+          <button id="dir-modal-select" class="btn btn-primary" type="button">选择当前目录</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Drag-and-Drop Upload Overlay -->
+    <div id="drop-overlay" class="drop-overlay hidden">
+      <div class="drop-card">松开即可上传图片或 MP4 视频到壁纸库</div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
